@@ -82,4 +82,49 @@ public interface KvInterface {
 		throw new UnsupportedOperationException(getClass().getSimpleName() + " has no byte path");
 	}
 
+	// ======== Application-defined merge ========
+	//
+	// For objects on the byte path. A merge function is chosen by name for every key under a
+	// prefix, and when two transactions commit concurrent writes to such an object the backend
+	// combines them with it instead of overwriting or aborting. On the ZNS engine this happens
+	// under Causal Consistency with ZNSTX_MERGE_POLICY=merge, and the functions are the C++
+	// ones listed in jni/merge_functions.hpp; under any other setting a registered object
+	// behaves like any other, so one benchmark runs unchanged across settings.
+	//
+	// Integers in params and in objects are little-endian (see MergeBytes).
+
+	/**
+	 * Merges every object whose key starts with {@code prefix} with function {@code fn}. Call
+	 * once, after the backend is initialised and before the workload threads start.
+	 *
+	 * @throws KvException if the backend refuses: unknown function, bad params, or a prefix
+	 *         that overlaps one already registered
+	 */
+	public default void registerMerge(String prefix, String fn, byte[] params) throws KvException {
+		throw new UnsupportedOperationException(getClass().getSimpleName() + " has no merge registration");
+	}
+
+	/**
+	 * The value this thread's last successful commit installed for registered object
+	 * {@code key}: the merge result when a merge ran, what the transaction wrote otherwise.
+	 * For a counter this is the caller's own position, which a later read may no longer show.
+	 * Valid until this thread begins or aborts its next transaction. May carry trailing padding.
+	 *
+	 * @return the value, or null if that commit did not write registered object {@code key}
+	 */
+	public default byte[] lastCommittedValue(String key) throws KvException {
+		throw new UnsupportedOperationException(getClass().getSimpleName() + " has no merge registration");
+	}
+
+	/**
+	 * {@code length} bytes at {@code offset} of {@link #lastCommittedValue}, without copying the
+	 * rest.
+	 *
+	 * @return the bytes, or null if that commit did not write {@code key} or the range is not
+	 *         inside the value
+	 */
+	public default byte[] lastCommittedRange(String key, long offset, int length) throws KvException {
+		throw new UnsupportedOperationException(getClass().getSimpleName() + " has no merge registration");
+	}
+
 }

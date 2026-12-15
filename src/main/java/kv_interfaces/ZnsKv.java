@@ -200,6 +200,38 @@ public class ZnsKv implements KvInterface {
         return ZnsTxClient.nativeWriteObj(key, offset, data) == 0;
     }
 
+    // ======== Application-defined merge (KvInterface) ========
+
+    @Override
+    public void registerMerge(String prefix, String fn, byte[] params) throws KvException {
+        int rc = ZnsTxClient.nativeRegisterMerge(prefix, fn, params == null ? new byte[0] : params);
+        if (rc == 0) {
+            return;
+        }
+        String why;
+        switch (rc) {
+            case -1: why = "empty prefix"; break;
+            case -2: why = "prefix overlaps a registered prefix"; break;
+            case -3: why = "no merge function named " + fn + " in the JNI library"; break;
+            case -4: why = fn + " refuses these params"; break;
+            default: why = "rc=" + rc; break;
+        }
+        throw new KvException("registerMerge(" + prefix + ", " + fn + "): " + why);
+    }
+
+    @Override
+    public byte[] lastCommittedValue(String key) throws KvException {
+        return ZnsTxClient.nativeLastCommittedValue(key);
+    }
+
+    @Override
+    public byte[] lastCommittedRange(String key, long offset, int length) throws KvException {
+        if (offset < 0 || length < 0) {
+            throw new KvException("lastCommittedRange: negative offset or length for " + key);
+        }
+        return ZnsTxClient.nativeLastCommittedRange(key, offset, length);
+    }
+
     @Override
     public boolean rollback(Object txn) {
         try {

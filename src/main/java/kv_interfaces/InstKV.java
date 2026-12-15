@@ -216,6 +216,21 @@ public class InstKV implements KvInterface {
 		throw notInstrumented();
 	}
 
+	@Override
+	public void registerMerge(String prefix, String fn, byte[] params) {
+		throw notInstrumented();
+	}
+
+	@Override
+	public byte[] lastCommittedValue(String key) {
+		throw notInstrumented();
+	}
+
+	@Override
+	public byte[] lastCommittedRange(String key, long offset, int length) {
+		throw notInstrumented();
+	}
+
 	public void keyaccessed() {
 	}
 	
