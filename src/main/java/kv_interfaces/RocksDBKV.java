@@ -224,6 +224,91 @@ public class RocksDBKV implements KvInterface, OpCounting {
 		return true;
 	}
 
+	// ======== Byte path (KvInterface) ========
+	//
+	// byte[] in and out, the same snapshot read and the same put as the String path. RocksDB has
+	// no partial update, so writeRange reads the value, patches it and writes all of it back;
+	// readRange reads the value and cuts the range out of it.
+
+	@Override
+	public byte[] getBytes(Object txn, String key) throws KvException, TxnException {
+		assert txn instanceof Transaction;
+		numOp.incrementAndGet();
+		return readValue((Transaction) txn, key);
+	}
+
+	@Override
+	public boolean putBytes(Object txn, String key, byte[] value) throws KvException, TxnException {
+		assert txn instanceof Transaction;
+		if (value == null || value.length == 0) {
+			throw new KvException("putBytes: empty value for " + key);
+		}
+		numOp.incrementAndGet();
+		writeValue((Transaction) txn, key, value);
+		return true;
+	}
+
+	@Override
+	public byte[] readRange(Object txn, String key, long offset, int length)
+			throws KvException, TxnException {
+		assert txn instanceof Transaction;
+		if (offset < 0 || length < 0) {
+			throw new KvException("readRange: negative offset or length for " + key);
+		}
+		numOp.incrementAndGet();
+		byte[] val = readValue((Transaction) txn, key);
+		if (val == null) {
+			return null;
+		}
+		// Past the end of the value reads as zeros, as the padding of a ZNS block does.
+		byte[] out = new byte[length];
+		if (offset < val.length) {
+			int n = (int) Math.min((long) length, val.length - offset);
+			System.arraycopy(val, (int) offset, out, 0, n);
+		}
+		return out;
+	}
+
+	@Override
+	public boolean writeRange(Object txn, String key, long offset, byte[] data)
+			throws KvException, TxnException {
+		assert txn instanceof Transaction;
+		if (offset < 0 || data == null || data.length == 0) {
+			throw new KvException("writeRange: negative offset or empty data for " + key);
+		}
+		numOp.incrementAndGet();
+		Transaction real_txn = (Transaction) txn;
+		byte[] val = readValue(real_txn, key);
+		long end = offset + data.length;
+		if (end > Integer.MAX_VALUE) {
+			throw new KvException("writeRange: range end " + end + " too large for " + key);
+		}
+		byte[] out = new byte[(int) Math.max(end, val == null ? 0 : val.length)];
+		if (val != null) {
+			System.arraycopy(val, 0, out, 0, val.length);
+		}
+		System.arraycopy(data, 0, out, (int) offset, data.length);
+		writeValue(real_txn, key, out);
+		return true;
+	}
+
+	private byte[] readValue(Transaction real_txn, String key) throws TxnException {
+		ReadOptions roption = RocksDBKV.getInstance().readoptions.get(real_txn);
+		try {
+			return real_txn.get(roption, key.getBytes());  // snapshot read, as in get()
+		} catch (RocksDBException e) {
+			throw new TxnAbortException(e.toString());
+		}
+	}
+
+	private void writeValue(Transaction real_txn, String key, byte[] value) throws TxnException {
+		try {
+			real_txn.put(key.getBytes(), value);
+		} catch (RocksDBException e) {
+			throw new TxnAbortException(e.toString());
+		}
+	}
+
 	@Override
 	public boolean rollback(Object txn) {
 		try {

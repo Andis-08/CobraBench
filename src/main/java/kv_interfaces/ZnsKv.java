@@ -153,6 +153,53 @@ public class ZnsKv implements KvInterface {
         return insert(txn, key, value);
     }
 
+    // ======== Byte path (KvInterface) ========
+    //
+    // The native calls as they are: no length prefix, no tombstone, no String conversion, so
+    // offset 0 here is offset 0 for the engine and for any merge function registered on the key.
+
+    // nativeGetObj returns only a prefix when the object does not fit, and says so on stderr
+    // once per process. Asking for one block more than the configured cap makes the overflow
+    // visible here instead: a result longer than the cap means the object is longer than it.
+    private static final int OVERFLOW_PROBE_BYTES = 4096;
+
+    @Override
+    public byte[] getBytes(Object txn, String key) throws KvException, TxnException {
+        final int cap = Config.get().ZNS_READ_BUFFER_SIZE;
+        byte[] data = ZnsTxClient.nativeGetObj(key, cap + OVERFLOW_PROBE_BYTES);
+        if (data != null && data.length > cap) {
+            throw new KvException("getBytes: object " + key + " is larger than ZNS_READ_BUFFER_SIZE ("
+                                  + cap + " bytes); raise it or read the object with readRange");
+        }
+        return data;
+    }
+
+    @Override
+    public boolean putBytes(Object txn, String key, byte[] value) throws KvException, TxnException {
+        if (value == null || value.length == 0) {
+            throw new KvException("putBytes: empty value for " + key);
+        }
+        return ZnsTxClient.nativePutObj(key, value) == 0;
+    }
+
+    @Override
+    public byte[] readRange(Object txn, String key, long offset, int length)
+            throws KvException, TxnException {
+        if (offset < 0 || length < 0) {
+            throw new KvException("readRange: negative offset or length for " + key);
+        }
+        return ZnsTxClient.nativeReadObj(key, offset, length);
+    }
+
+    @Override
+    public boolean writeRange(Object txn, String key, long offset, byte[] data)
+            throws KvException, TxnException {
+        if (offset < 0 || data == null || data.length == 0) {
+            throw new KvException("writeRange: negative offset or empty data for " + key);
+        }
+        return ZnsTxClient.nativeWriteObj(key, offset, data) == 0;
+    }
+
     @Override
     public boolean rollback(Object txn) {
         try {

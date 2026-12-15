@@ -186,6 +186,36 @@ public class InstKV implements KvInterface {
 		return kvi.getTxn(txnid);
 	}
 	
+	// ======== Byte path ========
+	//
+	// The instrumentation encodes Cobra's metadata into String values; there is no encoding for
+	// raw bytes, so a byte-path key would go unverified without a word. Refuse instead.
+
+	private static UnsupportedOperationException notInstrumented() {
+		return new UnsupportedOperationException(
+				"the byte path is not instrumented; set USE_INSTRUMENT: false to use it");
+	}
+
+	@Override
+	public byte[] getBytes(Object txn, String key) {
+		throw notInstrumented();
+	}
+
+	@Override
+	public boolean putBytes(Object txn, String key, byte[] value) {
+		throw notInstrumented();
+	}
+
+	@Override
+	public byte[] readRange(Object txn, String key, long offset, int length) {
+		throw notInstrumented();
+	}
+
+	@Override
+	public boolean writeRange(Object txn, String key, long offset, byte[] data) {
+		throw notInstrumented();
+	}
+
 	public void keyaccessed() {
 	}
 	
